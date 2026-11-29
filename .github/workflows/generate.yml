@@ -148,17 +148,33 @@ jobs:
           echo "proceed=$RESULT" >> "$GITHUB_OUTPUT"
           echo "NZ DST-companion cron check: $RESULT (event: ${{ github.event_name }}, cron: ${{ github.event.schedule }})"
 
+  scheduled_dedupe:
+    name: "Stand down duplicate scheduled deliveries"
+    runs-on: ubuntu-latest
+    outputs:
+      proceed: ${{ steps.d.outputs.proceed }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+      - name: Only the earliest scheduled run of this workflow proceeds
+        id: d
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RESULT=$(python3 scripts/scheduled_dedupe.py | grep '^proceed=' | tail -1)
+          echo "proceed=${RESULT#proceed=}" >> "$GITHUB_OUTPUT"
+
   # ─────────────────────────────────────────────────────────────────────────────
   # Job 1: Generate one pick, render cards, freeze the review package, email preview.
   # ─────────────────────────────────────────────────────────────────────────────
   generate:
     name: Generate, render & freeze review package
-    needs: schedule_guard
+    needs: [schedule_guard, scheduled_dedupe]
     # 2026-10-14 (Item 5): run on manual dispatch unconditionally, or on a
     # schedule fire only when schedule_guard confirms this is today's
     # correct DST-regime cron -- its companion (one hour off for today's
     # actual offset) is a clean no-op instead of a duplicate run.
-    if: github.event_name == 'workflow_dispatch' || needs.schedule_guard.outputs.proceed == 'true'
+    if: github.event_name == 'workflow_dispatch' || (needs.schedule_guard.outputs.proceed == 'true' && needs.scheduled_dedupe.outputs.proceed == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -316,6 +332,22 @@ jobs:
         run: |
           cd scripts
           python send_preview.py
+
+      # 2026-11-29: operational failures (odds quota,
+      # selection-provider credits, crashes) previously produced TOTAL
+      # SILENCE — the preview step above is success()-gated and
+      # send_preview.py itself refuses operational failures. One diagnostic
+      # email per failed scheduled run instead.
+      - name: Send operational-failure notice email
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GMAIL_SENDER_EMAIL:    ${{ secrets.GMAIL_SENDER_EMAIL }}
+          GMAIL_APP_PASSWORD:    ${{ secrets.GMAIL_APP_PASSWORD }}
+          PUNTMATE_REPORT_EMAIL: ${{ secrets.PUNTMATE_REPORT_EMAIL }}
+          NOTICE_LANE: daily
+        run: |
+          cd scripts
+          python send_failure_notice.py
 
       # Commit the frozen review package + ledger + state — this is the
       # permanent pick history, and it's also what makes data/review/**/*.png
@@ -533,13 +565,13 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   generate_weekend:
     name: Weekend Multi — generate, render & freeze
-    needs: schedule_guard
+    needs: [schedule_guard, scheduled_dedupe]
     # 2026-10-14 (Item 5): the weekend-multi trigger now fires as two
     # DST-companion crons (see the schedule block above) -- only proceed
     # on the one schedule_guard confirms is correct for today's regime.
     # Manual dispatch with run_weekend_multi is unaffected by the guard.
     if: >-
-      ((github.event.schedule == '50 17 * * 4' || github.event.schedule == '50 18 * * 4') && needs.schedule_guard.outputs.proceed == 'true')
+      ((github.event.schedule == '50 17 * * 4' || github.event.schedule == '50 18 * * 4') && needs.schedule_guard.outputs.proceed == 'true' && needs.scheduled_dedupe.outputs.proceed == 'true')
       || (github.event_name == 'workflow_dispatch' && inputs.run_weekend_multi == true)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -627,6 +659,17 @@ jobs:
         run: |
           cd scripts
           python send_preview.py
+
+      - name: Send operational-failure notice email
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GMAIL_SENDER_EMAIL:    ${{ secrets.GMAIL_SENDER_EMAIL }}
+          GMAIL_APP_PASSWORD:    ${{ secrets.GMAIL_APP_PASSWORD }}
+          PUNTMATE_REPORT_EMAIL: ${{ secrets.PUNTMATE_REPORT_EMAIL }}
+          NOTICE_LANE: weekend multi
+        run: |
+          cd scripts
+          python send_failure_notice.py
 
       - name: Commit weekend multi review package + state
         if: steps.review_package.outputs.has_punter_multi == 'true' || steps.review_package.outputs.has_gambler_multi == 'true' || steps.review_package.outputs.has_degenerate_multi == 'true'
