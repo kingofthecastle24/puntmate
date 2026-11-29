@@ -24,23 +24,15 @@ import json
 import os
 from datetime import datetime, timezone
 
-LANE = os.environ.get("NOTICE_LANE", "daily")
-DRY_RUN = os.environ.get("NOTICE_DRY_RUN", "") == "1"
-
-REPO = os.environ.get("GITHUB_REPOSITORY", "")
-RUN_ID = os.environ.get("GITHUB_RUN_ID", "")
-SERVER = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
-RUN_URL = f"{SERVER}/{REPO}/actions/runs/{RUN_ID}" if REPO and RUN_ID else "(run URL unavailable)"
-
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 LATEST_RUN = os.path.join(REPO_ROOT, "data", "latest_run.json")
 LATEST_WEEKEND_RUN = os.path.join(REPO_ROOT, "data", "latest_weekend_run.json")
 
 
-def _fresh_status():
+def _fresh_status(lane, run_id):
     """Return (status, detail) from this run's status file, or a plain
     explanation when the file is missing/stale/unreadable."""
-    path = LATEST_WEEKEND_RUN if LANE.startswith("weekend") else LATEST_RUN
+    path = LATEST_WEEKEND_RUN if lane.startswith("weekend") else LATEST_RUN
     if not os.path.exists(path):
         return None, f"No {os.path.basename(path)} — the pipeline crashed before recording a status."
     try:
@@ -48,9 +40,9 @@ def _fresh_status():
             d = json.load(f)
     except Exception as e:
         return None, f"{os.path.basename(path)} unreadable ({e})."
-    if RUN_ID and str(d.get("run_id")) != str(RUN_ID):
+    if run_id and str(d.get("run_id")) != str(run_id):
         return None, (f"{os.path.basename(path)} is from an earlier run "
-                      f"(run_id {d.get('run_id')}, this run {RUN_ID}) — the pipeline "
+                      f"(run_id {d.get('run_id')}, this run {run_id}) — the pipeline "
                       f"crashed before recording today's status.")
     status = d.get("status", "UNKNOWN")
     pick = d.get("pick") or {}
@@ -63,23 +55,29 @@ def _fresh_status():
 
 def main():
     try:
+        lane = os.environ.get("NOTICE_LANE", "daily")
+        dry_run = os.environ.get("NOTICE_DRY_RUN", "") == "1"
+        repo = os.environ.get("GITHUB_REPOSITORY", "")
+        run_id = os.environ.get("GITHUB_RUN_ID", "")
+        server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+        run_url = f"{server}/{repo}/actions/runs/{run_id}" if repo and run_id else "(run URL unavailable)"
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        status, detail = _fresh_status()
+        status, detail = _fresh_status(lane, run_id)
         status_txt = status or "PIPELINE CRASH"
-        subject = f"[PuntMate] {LANE} generator FAILED {today} — {status_txt}"
+        subject = f"[PuntMate] {lane} generator FAILED {today} — {status_txt}"
         body = f"""<html><body>
-<p><strong>The scheduled PuntMate {LANE} generation run failed.</strong>
+<p><strong>The scheduled PuntMate {lane} generation run failed.</strong>
 No pick, no-bet notice, or review package was produced by this run.</p>
 <p><strong>Recorded status:</strong> {status_txt}</p>
 <p><strong>Detail:</strong><br>{detail}</p>
-<p><strong>Run:</strong> <a href="{RUN_URL}">{RUN_URL}</a></p>
+<p><strong>Run:</strong> <a href="{run_url}">{run_url}</a></p>
 <p style="color:#666">This is an automated failure notice sent because the
 prepare chain failed (new 2026-11-29: previously these failures were silent).
 Common causes: Odds API monthly quota exhausted (free plan resets on the 1st,
 12AM UTC), or the selection provider credit balance too low (owner top-up
 needed).</p>
 </body></html>"""
-        if DRY_RUN:
+        if dry_run:
             print(f"DRY RUN — would send:\nSubject: {subject}\n---\n{body}\n---")
             return
         import email_service
