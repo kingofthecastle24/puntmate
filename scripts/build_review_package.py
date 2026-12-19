@@ -174,7 +174,7 @@ def build_watchlist_text(watchlist, post_date):
     return "\n".join(lines)
 
 
-def build_degen_watch_text(candidate, post_date):
+def build_degen_watch_text(candidate, post_date, thin_evidence=False):
     """2026-10-11 (Micah): on a genuine no-bet day, still name the
     candidate closest to clearing our value bar — explicitly unofficial,
     never framed as a pick. Deliberately NOT validated with risk="NO_BET"
@@ -184,22 +184,48 @@ def build_degen_watch_text(candidate, post_date):
     which always runs this through the strictest GAMBLER_BET
     responsible-gambling language check regardless of the candidate's
     real classification, since this is inherently closer to encouraging
-    risky betting than any official pick ever is."""
+    risky betting than any official pick ever is.
+
+    thin_evidence (2026-12-19, Micah: "I just don't want no-bet days, you
+    can post regardless — might just be unofficial"): True when this
+    candidate came from select_best_available_unofficial rather than
+    select_closest_to_passing — i.e. it wasn't a near-miss on the floor,
+    the research behind it was just too thin to trust fully. The copy
+    says so honestly instead of claiming "real edge, just short of the
+    bar", which would be true for the near-miss case but not this one."""
     edge = candidate["edge_pct"]
     floor = candidate["min_value_edge_pct"]
+    if thin_evidence:
+        intro = (
+            "_⚠️ UNOFFICIAL — this is NOT a PuntMate pick. Research was too thin to trust "
+            "today, but here's the best lead going, for anyone who wants to see it anyway._"
+        )
+        verdict_line = (
+            f"Our read: {candidate['our_probability']:.0f}%  ·  Book implies: {candidate['implied_probability']:.0f}%  "
+            f"·  Edge: {edge:+.1f}% — the numbers clear, but the research behind them didn't."
+        )
+        closing = "Thin research, not a backed read. Bet at your own risk — this is entertainment, not advice."
+    else:
+        intro = (
+            "_⚠️ UNOFFICIAL — this is NOT a PuntMate pick. Nothing cleared our bar today, "
+            "but here's the candidate that came closest, for the degenerates who want to see it anyway._"
+        )
+        verdict_line = (
+            f"Our read: {candidate['our_probability']:.0f}%  ·  Book implies: {candidate['implied_probability']:.0f}%  "
+            f"·  Edge: {edge:+.1f}% (short of the {floor:.0f}% bar we actually back)"
+        )
+        closing = "Real edge, just not enough of one. Bet at your own risk — this is entertainment, not advice."
     lines = [
         "*🎲 PUNTMATE NZ — DEGEN WATCH*",
         "",
-        "_⚠️ UNOFFICIAL — this is NOT a PuntMate pick. Nothing cleared our bar today, "
-        "but here's the candidate that came closest, for the degenerates who want to see it anyway._",
+        intro,
         "",
         f"*{candidate.get('sport_label','')} — {candidate.get('match','')}*",
         f"{candidate.get('selection','')} @ {candidate.get('odds')}",
         "",
-        f"Our read: {candidate['our_probability']:.0f}%  ·  Book implies: {candidate['implied_probability']:.0f}%  "
-        f"·  Edge: {edge:+.1f}% (short of the {floor:.0f}% bar we actually back)",
+        verdict_line,
         "",
-        "Real edge, just not enough of one. Bet at your own risk — this is entertainment, not advice.",
+        closing,
         "",
         "──────────────────",
         "📲 Join Telegram for daily picks",
@@ -411,7 +437,8 @@ def main():
         degen_watch = run_data.get("degen_watch")
         if degen_watch and degen_watch.get("candidate"):
             candidate = degen_watch["candidate"]
-            degen_text = build_degen_watch_text(candidate, post_date)
+            thin_evidence = bool(degen_watch.get("thin_evidence"))
+            degen_text = build_degen_watch_text(candidate, post_date, thin_evidence=thin_evidence)
             # risk=None (this is deliberately NOT a NO_BET-labelled post —
             # it carries a real selection/odds, unlike the Watchlist, so
             # the no-bet-must-have-no-selection check doesn't apply), and
@@ -424,6 +451,7 @@ def main():
             manifest_files.append("degen-watch-post.txt")
             metadata["has_degen_watch"] = True
             metadata["degen_watch"] = candidate
+            metadata["degen_watch_thin_evidence"] = thin_evidence
             metadata["intended_platforms"] = list(set(metadata.get("intended_platforms", []) + ["telegram"]))
 
             card_file = degen_watch.get("card_file")

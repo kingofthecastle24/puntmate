@@ -860,11 +860,15 @@ def render_multi(pick, tier, legs, date_str=None, out_dir=CARDS_DIR):
 def build_degen_watch_props(candidate, handle="@puntmatenz"):
     """Map a "closest to passing" rejected-candidate record (the shape
     generate_pick._classify_candidate appends to rejected_candidates for
-    cause="not_backable") into the Degen Watch template's props. Only ever
-    called for a candidate that has real odds/probabilities to show — the
-    caller (select_closest_to_passing) already filtered out
-    insufficient-evidence rejections, which have no genuine edge to
-    display here."""
+    cause="not_backable") into the Degen Watch template's props. The
+    caller is either select_closest_to_passing (a real near-miss on the
+    floor, evidence_sufficient=True) or, as a fallback,
+    select_best_available_unofficial (2026-12-19: thin evidence
+    everywhere, but still a non-negative edge) — odds/our_probability/
+    implied_probability/edge_pct are always real numbers either way,
+    since both selectors require them; which caller it came from only
+    changes the Telegram copy's wording (see build_review_package.
+    build_degen_watch_text's thin_evidence flag), not this card."""
     return {
         "matchup": candidate["match"],
         "sportTag": candidate.get("sport_label", ""),

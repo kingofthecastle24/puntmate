@@ -735,6 +735,30 @@ def select_closest_to_passing(rejected_candidates):
     return max(qualifying, key=lambda r: r["edge_pct"])
 
 
+def select_best_available_unofficial(rejected_candidates):
+    """2026-12-19 (Micah: "I just don't want no-bet days, you can post
+    regardless — might just be unofficial"). Last-resort fallback for a
+    day where select_closest_to_passing finds nothing — every not_backable
+    rejection had evidence_sufficient=False, i.e. the research itself was
+    thin everywhere, not just the edge. Rather than leave the day with
+    only the bare Watchlist (no selection at all), surface the single
+    highest-edge not_backable candidate of ANY evidence_sufficient value,
+    gated on the one rule that never bends: edge_pct >= 0 (never back a
+    selection the model itself rates below the book). Still never the
+    real pick, never counted toward any ledger or strike rate — published
+    under the same explicit UNOFFICIAL framing as Degen Watch, just with
+    its own honest caveat that the research was thin rather than the edge.
+    Returns None when even this bar clears nothing (every rejection was a
+    genuine negative edge, a hallucinated match, or unresolved odds)."""
+    qualifying = [
+        r for r in rejected_candidates
+        if r.get("cause") == "not_backable" and r.get("edge_pct", -1) >= 0
+    ]
+    if not qualifying:
+        return None
+    return max(qualifying, key=lambda r: r["edge_pct"])
+
+
 def generate_pick_for_matches(matches, match_news, build_multis=False, exclude_matches=None):
     """
     matches: list of match dicts from fetch_odds.fetch_upcoming_odds()

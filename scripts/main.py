@@ -370,19 +370,38 @@ def run():
         # explicitly unofficial, never the real pick, never counted in any
         # ledger or strike rate. generate_pick.select_closest_to_passing
         # only ever returns a candidate that had evidence_sufficient=True
-        # (a real edge computation, just short of the 7% floor) -- an
-        # insufficient-evidence rejection never qualifies, since there's no
-        # genuine "closest" number to show for that failure mode.
-        from generate_pick import select_closest_to_passing
+        # (a real edge computation, just short of the floor). When that
+        # finds nothing -- every rejection was insufficient-evidence --
+        # select_best_available_unofficial (2026-12-19, Micah: "I just
+        # don't want no-bet days, you can post regardless") is the
+        # fallback: same UNOFFICIAL framing, honestly labelled as
+        # thin-evidence rather than near-the-bar, still gated on edge_pct
+        # >= 0.
+        from generate_pick import select_closest_to_passing, select_best_available_unofficial
         degen_candidate = select_closest_to_passing(pick.get("rejected_candidates", []))
+        thin_evidence = False
+        if not degen_candidate:
+            # 2026-12-19 (Micah): don't leave a day silent just because
+            # every rejection was insufficient-evidence rather than a
+            # near-miss on the floor — fall back to the best available
+            # candidate that still clears the one rule that never bends
+            # (edge_pct >= 0), labelled honestly as thin-evidence rather
+            # than near-the-bar.
+            degen_candidate = select_best_available_unofficial(pick.get("rejected_candidates", []))
+            thin_evidence = bool(degen_candidate)
         if degen_candidate:
             degen_render = render_degen_watch_card(degen_candidate, date_str=run_date)
             run_data["degen_watch"] = {
                 "candidate": degen_candidate,
                 "card_file": degen_render["file"] if degen_render else None,
+                "thin_evidence": thin_evidence,
             }
-            print(f"  Degen Watch: {degen_candidate['match']} / {degen_candidate.get('selection','')} "
-                  f"(edge {degen_candidate['edge_pct']:+.1f}%, short of the {degen_candidate['min_value_edge_pct']:.0f}% floor)")
+            if thin_evidence:
+                print(f"  Degen Watch (thin evidence): {degen_candidate['match']} / {degen_candidate.get('selection','')} "
+                      f"(edge {degen_candidate['edge_pct']:+.1f}%)")
+            else:
+                print(f"  Degen Watch: {degen_candidate['match']} / {degen_candidate.get('selection','')} "
+                      f"(edge {degen_candidate['edge_pct']:+.1f}%, short of the {degen_candidate['min_value_edge_pct']:.0f}% floor)")
 
         _write_run(run_data)
         print(f"  {len(run_data['watchlist'])}-fixture watchlist included (no cards rendered).")

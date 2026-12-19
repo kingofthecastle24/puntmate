@@ -12,7 +12,7 @@ import os, sys, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
-from generate_pick import select_closest_to_passing
+from generate_pick import select_closest_to_passing, select_best_available_unofficial
 from render_brand_templates import build_degen_watch_props
 from build_review_package import build_degen_watch_text
 from copy_validator import check_internal_leak, check_staking_language, check_gambler_rg, validate_text
@@ -74,6 +74,49 @@ class SelectClosestToPassingTests(unittest.TestCase):
         self.assertEqual(picked["match"], "C vs D")
 
 
+class SelectBestAvailableUnofficialTests(unittest.TestCase):
+    """2026-12-19 (Micah: "I just don't want no-bet days, you can post
+    regardless -- might just be unofficial"). Last-resort fallback for
+    when select_closest_to_passing finds nothing -- every rejection was
+    insufficient-evidence, not just a thin edge. Gated on the one rule
+    that never bends: edge_pct >= 0."""
+
+    def test_falls_back_to_insufficient_evidence_candidates(self):
+        candidates = [
+            _not_backable("A vs B", edge_pct=6.9, evidence_sufficient=False),
+        ]
+        self.assertIsNone(select_closest_to_passing(candidates))
+        picked = select_best_available_unofficial(candidates)
+        self.assertEqual(picked["match"], "A vs B")
+
+    def test_negative_edge_never_qualifies_even_as_a_fallback(self):
+        # The one rule that never bends: never back (even unofficially)
+        # a selection the model itself rates below the book.
+        candidates = [
+            _not_backable("A vs B", edge_pct=-3.0, evidence_sufficient=False),
+        ]
+        self.assertIsNone(select_best_available_unofficial(candidates))
+
+    def test_unresolved_odds_and_hallucinated_match_never_qualify(self):
+        candidates = [
+            {"cause": "unresolved_odds", "match": "A vs B", "market_type": "h2h", "reason": "x"},
+            {"cause": "hallucinated_match", "match": "C vs D", "reason": "x"},
+        ]
+        self.assertIsNone(select_best_available_unofficial(candidates))
+
+    def test_empty_list_is_none(self):
+        self.assertIsNone(select_best_available_unofficial([]))
+
+    def test_picks_the_highest_edge_across_both_evidence_states(self):
+        candidates = [
+            _not_backable("A vs B", edge_pct=2.0, evidence_sufficient=False),
+            _not_backable("C vs D", edge_pct=5.5, evidence_sufficient=True),
+            _not_backable("E vs F", edge_pct=4.1, evidence_sufficient=False),
+        ]
+        picked = select_best_available_unofficial(candidates)
+        self.assertEqual(picked["match"], "C vs D")
+
+
 class BuildDegenWatchPropsTests(unittest.TestCase):
     def test_maps_candidate_fields_into_template_props(self):
         candidate = _not_backable("Warriors vs Storm", edge_pct=4.2, our_probability=54.0, implied_probability=50.0, odds=2.10, selection="Storm to Win")
@@ -122,6 +165,35 @@ class BuildDegenWatchTextTests(unittest.TestCase):
         # bet_type forced to GAMBLER_BET regardless of the real classification.
         candidate = _not_backable("Warriors vs Storm", edge_pct=4.2)
         text = build_degen_watch_text(candidate, "2026-10-11")
+        validate_text(text, risk=None, bet_type="GAMBLER_BET", public=True)  # must not raise
+
+
+class BuildDegenWatchTextThinEvidenceTests(unittest.TestCase):
+    """2026-12-19: the select_best_available_unofficial fallback case --
+    copy must be honest that research was thin, never claim a near-miss
+    on the floor (that claim belongs to the select_closest_to_passing
+    case only)."""
+
+    def test_thin_evidence_copy_does_not_claim_near_the_bar(self):
+        candidate = _not_backable("Warriors vs Storm", edge_pct=4.2, evidence_sufficient=False)
+        text = build_degen_watch_text(candidate, "2026-10-11", thin_evidence=True)
+        self.assertIn("DEGEN WATCH", text)
+        self.assertIn("UNOFFICIAL", text)
+        self.assertIn("too thin", text.lower())
+        self.assertNotIn("short of the", text)
+        self.assertNotIn("Real edge, just not enough of one", text)
+
+    def test_default_is_the_near_the_bar_framing(self):
+        candidate = _not_backable("Warriors vs Storm", edge_pct=4.2)
+        text = build_degen_watch_text(candidate, "2026-10-11")
+        self.assertIn("short of the", text)
+
+    def test_thin_evidence_copy_still_passes_every_public_copy_gate(self):
+        candidate = _not_backable("Warriors vs Storm", edge_pct=4.2, evidence_sufficient=False)
+        text = build_degen_watch_text(candidate, "2026-10-11", thin_evidence=True)
+        self.assertEqual(check_internal_leak(text), [])
+        self.assertEqual(check_staking_language(text), [])
+        self.assertEqual(check_gambler_rg(text, "GAMBLER_BET"), [])
         validate_text(text, risk=None, bet_type="GAMBLER_BET", public=True)  # must not raise
 
 
