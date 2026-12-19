@@ -29,9 +29,9 @@ class BackabilityTests(unittest.TestCase):
             self.assertIn("is below the book's implied probability", reason)
 
     def test_gambler_thin_edge_below_the_restored_floor_is_not_backable(self):
-        # a 2% edge no longer clears the restored 7% value-betting floor on
-        # the gambler lane (PICK_ANALYST_SKILL.md's old "quality over
-        # quantity" philosophy, now scoped to this one lane).
+        # a 2% edge no longer clears the 5% value-betting floor on the
+        # gambler lane (PICK_ANALYST_SKILL.md's old "quality over quantity"
+        # philosophy, now scoped to this one lane).
         e = Evidence(evidence_sufficient=True, odds=3.00, our_probability=52, implied_probability=50, confidence="HIGH")
         backable, reason = is_backable(e, BET_GAMBLER)
         self.assertFalse(backable)
@@ -40,38 +40,38 @@ class BackabilityTests(unittest.TestCase):
         # simply false here. A thin-but-real edge must say so honestly,
         # not claim there's no edge at all.
         self.assertIn("only 2.0 points above", reason)
-        self.assertIn("short of the 7% floor", reason)
+        self.assertIn("short of the 5% floor", reason)
         self.assertNotIn("is below", reason)
         self.assertNotIn("is not above", reason)
 
     def test_gambler_edge_at_the_floor_is_backable(self):
-        e = Evidence(evidence_sufficient=True, odds=3.00, our_probability=57, implied_probability=50, confidence="HIGH")
-        self.assertEqual(GAMBLER_MIN_VALUE_EDGE_PCT, 7.0)
-        self.assertEqual(MIN_VALUE_EDGE_PCT, 7.0)  # old alias still equals the gambler floor
+        e = Evidence(evidence_sufficient=True, odds=3.00, our_probability=55, implied_probability=50, confidence="HIGH")
+        self.assertEqual(GAMBLER_MIN_VALUE_EDGE_PCT, 5.0)
+        self.assertEqual(MIN_VALUE_EDGE_PCT, 5.0)  # old alias still equals the gambler floor
         self.assertTrue(is_backable(e, BET_GAMBLER)[0])
 
     def test_investor_below_probability_floor_is_not_backable(self):
-        # odds qualify for the investor lane, but 65% model probability is
-        # below the 70% bar -- not about edge size at all.
-        e = Evidence(evidence_sufficient=True, odds=1.80, our_probability=65, implied_probability=55, confidence="HIGH")
+        # odds qualify for the investor lane, but 60% model probability is
+        # below the 65% bar -- not about edge size at all.
+        e = Evidence(evidence_sufficient=True, odds=1.80, our_probability=60, implied_probability=55, confidence="HIGH")
         backable, reason = is_backable(e, BET_INVESTOR)
         self.assertFalse(backable)
-        self.assertIn("70% bar for investor picks", reason)
+        self.assertIn("65% bar for investor picks", reason)
 
     def test_investor_at_the_probability_floor_is_backable(self):
-        e = Evidence(evidence_sufficient=True, odds=1.80, our_probability=70, implied_probability=55, confidence="MODERATE")
-        self.assertEqual(INVESTOR_MIN_PROB_PCT, 70.0)
+        e = Evidence(evidence_sufficient=True, odds=1.80, our_probability=65, implied_probability=55, confidence="MODERATE")
+        self.assertEqual(INVESTOR_MIN_PROB_PCT, 65.0)
         self.assertTrue(is_backable(e, BET_INVESTOR)[0])
 
     def test_punter_below_probability_floor_is_not_backable(self):
-        e = Evidence(evidence_sufficient=True, odds=2.30, our_probability=55, implied_probability=45, confidence="MODERATE")
+        e = Evidence(evidence_sufficient=True, odds=2.30, our_probability=50, implied_probability=45, confidence="MODERATE")
         backable, reason = is_backable(e, BET_PUNTER)
         self.assertFalse(backable)
-        self.assertIn("60% bar for punter picks", reason)
+        self.assertIn("55% bar for punter picks", reason)
 
     def test_punter_at_the_probability_floor_is_backable(self):
-        e = Evidence(evidence_sufficient=True, odds=2.30, our_probability=60, implied_probability=45, confidence="MODERATE")
-        self.assertEqual(PUNTER_MIN_PROB_PCT, 60.0)
+        e = Evidence(evidence_sufficient=True, odds=2.30, our_probability=55, implied_probability=45, confidence="MODERATE")
+        self.assertEqual(PUNTER_MIN_PROB_PCT, 55.0)
         self.assertTrue(is_backable(e, BET_PUNTER)[0])
 
 
@@ -156,8 +156,8 @@ class BetTypeClassificationTests(unittest.TestCase):
         e = Evidence(evidence_sufficient=True, odds=1.80, our_probability=74, implied_probability=55, confidence="MODERATE")
         self.assertEqual(classify_bet_type(RISK_STANDARD, e), BET_INVESTOR)
 
-    def test_short_odds_but_below_70pct_probability_is_not_investor(self):
-        e = Evidence(evidence_sufficient=True, odds=1.80, our_probability=65, implied_probability=55, confidence="HIGH")
+    def test_short_odds_but_below_65pct_probability_is_not_investor(self):
+        e = Evidence(evidence_sufficient=True, odds=1.80, our_probability=60, implied_probability=55, confidence="HIGH")
         self.assertEqual(classify_bet_type(RISK_STANDARD, e), BET_PUNTER)
 
     def test_big_price_is_gambler_regardless_of_risk(self):

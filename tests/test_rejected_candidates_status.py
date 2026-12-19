@@ -74,7 +74,7 @@ class RejectedCandidateStatusTests(unittest.TestCase):
         self.assertIn("implied_probability", rejected)
         self.assertIn("edge_pct", rejected)
         self.assertIn("min_value_edge_pct", rejected)
-        self.assertEqual(rejected["min_value_edge_pct"], 7.0)
+        self.assertEqual(rejected["min_value_edge_pct"], 5.0)
 
     @patch("generate_pick.anthropic.Anthropic")
     def test_insufficient_evidence_rejection_gets_its_own_status(self, mock_anthropic_cls):
@@ -132,8 +132,8 @@ class RejectedCandidateStatusTests(unittest.TestCase):
             "home_team": "Warriors",
             "away_team": "Broncos",
             "kickoff": "2026-07-18T08:00:00Z",
-            "odds": {"home": 1.80, "away": 2.05, "draw": None},
-            "implied_probs": {"home": 0.5556, "away": 0.4444, "draw": 0},
+            "odds": {"home": 2.20, "away": 1.70, "draw": None},
+            "implied_probs": {"home": 0.4545, "away": 0.5882, "draw": 0},
             "big_game": False,
         }]
         mock_client = MagicMock()
@@ -156,7 +156,7 @@ class RejectedCandidateStatusTests(unittest.TestCase):
                     "sport": "rugbyleague_nrl",
                     "selection": "Warriors",
                     "market": "Head to Head",
-                    "our_probability": 58,  # implied ~55.6% -> edge ~2.4pp, below floor
+                    "our_probability": 50,  # implied ~45.5% -> edge ~4.5pp, below the punter floor
                     "evidence_sufficient": True,
                     "confidence": "HIGH",
                     "uncertainty_flags": [],

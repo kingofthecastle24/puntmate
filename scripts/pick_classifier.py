@@ -87,15 +87,24 @@ MIN_EDGE_PCT = 5.0
 # showed a worse $ result (55.6% win rate but -$10.70, vs 45.8%/-$3.90
 # before) on fewer, shorter-priced picks. That 7% floor now lives on as
 # GAMBLER_MIN_VALUE_EDGE_PCT, for the gambler lane only.
-GAMBLER_MIN_VALUE_EDGE_PCT = 7.0
+#
+# 2026-12-19 (Micah): dropped 7% -> 5%. This is a personal, single-follower
+# tool now (not a public strike-rate product), and the floors were cutting
+# real near-misses -- e.g. the 2026-11-07 run rejected three punter
+# candidates at 57-59% model probability with genuine 7-9% edges, purely
+# for missing a 60% floor by 1-3 points. Same proportional cut applied to
+# all three lanes below. If this again produces a worse $ result than the
+# tighter floor, that's the signal to tighten back, same as last time --
+# not a reason to abandon the per-lane design.
+GAMBLER_MIN_VALUE_EDGE_PCT = 5.0
 MIN_VALUE_EDGE_PCT = GAMBLER_MIN_VALUE_EDGE_PCT  # kept for old imports/tests
 
 # Per-lane model-probability floors (0-100 scale, same as
 # Evidence.our_probability). These are starting numbers — the plan is to
 # review them against real strike rate after a couple of weeks of data
 # (calibration review) and adjust the constants, not the design.
-INVESTOR_MIN_PROB_PCT = 70.0
-PUNTER_MIN_PROB_PCT = 60.0
+INVESTOR_MIN_PROB_PCT = 65.0
+PUNTER_MIN_PROB_PCT = 55.0
 
 # Retained for backward-compatible imports/tests; no longer a NO_BET gate.
 RISKY_MIN_EDGE_PCT = 2.5
