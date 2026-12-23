@@ -234,6 +234,16 @@ your only genuine caveat directly argues the other outcome, that means your
 own confidence should be LOW (or the candidate should be left out) — don't
 paper over that by stating the contradiction as a footnote.
 
+Before you give a number, work the calculation out step by step, in your
+thinking, not in the JSON. This applies to every "our_probability": check
+that it matches the case your "reasoning" makes and the "confidence" you give.
+
+Keep each point in "reasoning" tight, but don't shorten it by leaving out
+evidence that matters to the pick: the reader sees only this write-up, not
+the news or odds you were given, so anything omitted is lost to them. Put the
+main reason in the first sentence. If you only have one or two real points,
+make them and stop — never pad.
+
 Return ONLY valid JSON, no markdown, no extra text."""
 
 
@@ -317,7 +327,7 @@ Return this exact JSON:
       "evidence_sufficient": true,
       "confidence": "HIGH or MODERATE or LOW — how strong is the evidence you actually have (validated news AND/OR genuine general knowledge), not how you feel about the team",
       "uncertainty_flags": ["short phrase", "short phrase"],
-      "reasoning": "2-3 sentences, plain NZ English, mate-to-mate tone"
+      "reasoning": "3-5 sentences, plain NZ English, mate-to-mate tone"
     }}
   ],
   "reasoning": "1-2 sentences on today overall — only used if candidates is empty"
@@ -351,12 +361,14 @@ def sanitize_reasoning(text):
     return cleaned
 
 
-def _one_sentence(text, max_len=400):
+def _one_sentence(text, max_len=800):
     """Reduce model reasoning down to its first complete sentence(s) for use
     in public copy. max_len is a safety net against a pathological run-on
     from the model, not a real Telegram/Instagram constraint (both platforms
     allow far more than this) — see text_format.truncate_at_sentence for why
-    a fixed 160-char slice used to cut posts off mid-sentence.
+    a fixed 160-char slice used to cut posts off mid-sentence. Sized for the
+    3-5 sentence reasoning the prompt asks for: at 400, a full write-up lost
+    its last sentences.
     """
     return truncate_at_sentence(text, max_len)
 
@@ -838,9 +850,12 @@ def generate_pick_for_matches(matches, match_news, build_multis=False, exclude_m
     #   - message.content[0] is no longer safely "the answer" — a thinking
     #     block can lead the response, so the text block has to be found by
     #     type, not assumed to be first.
+    # 2026-12-24: moved to claude-opus-5-6. Its default effort is medium, where
+    # Opus 5's was high, so effort is set explicitly to keep the same level.
     with client.messages.stream(
-        model="claude-opus-5",
+        model="claude-opus-5-6",
         max_tokens=32000,
+        output_config={"effort": "high"},
         system=SYSTEM_PROMPT,
         messages=[{"role": "user", "content": prompt}],
     ) as stream:
@@ -850,7 +865,7 @@ def generate_pick_for_matches(matches, match_news, build_multis=False, exclude_m
     text_block = next((b for b in message.content if getattr(b, "type", None) == "text"), None)
 
     if stop_reason == "refusal" or text_block is None:
-        # Opus 5's safety classifiers can decline a request outright (HTTP
+        # The model's safety classifiers can decline a request outright (HTTP
         # 200, stop_reason="refusal", no text block). This content is benign
         # sports analysis so it should be rare, but fail safe to NO_BET
         # rather than crash if it ever happens.

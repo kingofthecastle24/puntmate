@@ -1196,6 +1196,12 @@ class TruncationRegressionTests(unittest.TestCase):
         text = "Warriors have won four straight at home."
         self.assertEqual(generate_pick._one_sentence(text), text)
 
+    def test_one_sentence_keeps_a_full_five_sentence_write_up(self):
+        text = " ".join(["The Raptors have won both games and carry no one on the injury report, "
+                         "while Washington are missing three rotation players tonight."] * 5)
+        self.assertGreater(len(text), 400)
+        self.assertEqual(generate_pick._one_sentence(text), text)
+
     def test_one_sentence_only_truncates_pathological_run_ons(self):
         run_on = "word " * 200
         result = generate_pick._one_sentence(run_on.strip(), max_len=50)
